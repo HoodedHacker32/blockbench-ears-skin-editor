@@ -21,7 +21,8 @@ import * as MeshBuilder from './meshbuilder.js';
 import * as Validate from './validate.js';
 import * as Layers from './layers.js';
 import * as SkinPack from './skinpack.js';
-import { EarsPreview } from './renderer.js';
+import * as Explode from './explode.js';
+import { EarsPreview, isLayerCube } from './renderer.js';
 
 const PLUGIN_ID = 'ears_skin_editor';
 const FORMATS = ['skin', Fmt.FORMAT_ID];
@@ -276,8 +277,11 @@ function refresh() {
 	// Keyed by project as well as config: two projects can share an identical Ears
 	// setup, and without the uuid switching between them would skip the rebuild
 	// and leave the newly-selected one with no geometry.
+	// The explode toggle moves the cubes the geometry is built around, so it has
+	// to be rebuilt then too, or the ears stay where the head used to be.
 	const fingerprint = JSON.stringify([
 		Project.uuid,
+		!!Project.exploded_view,
 		vm.features,
 		vm.slim,
 		vm.jacket,
@@ -1104,6 +1108,30 @@ function onTextureEdited(data) {
 	queueRefresh();
 }
 
+/**
+ * Save the normal layout even while "Explode Skin Model" is on. Blockbench
+ * doesn't record the exploded state in a regular save, so without this the
+ * pulled-apart positions become the model's real ones. See explode.js.
+ */
+function onSaveProject(data) {
+	const model = data && data.model;
+	if (!model || !Project || !Project.exploded_view) return;
+	if (!Format || !FORMATS.includes(Format.id)) return;
+
+	const generated = new Set(MeshBuilder.generatedMeshes().map((m) => m.uuid));
+	Explode.unexplodeModel(model, {
+		isGenerated: (uuid) => generated.has(uuid),
+		anchorOf: (uuid) => {
+			const mesh = Mesh.all.find((m) => m.uuid === uuid);
+			const group = mesh && mesh.parent;
+			if (!group || !Array.isArray(group.children)) return null;
+			const cubes = group.children.filter((c) => c instanceof Cube);
+			const cube = cubes.find((c) => !isLayerCube(c)) || cubes[0];
+			return cube ? cube.uuid : null;
+		},
+	});
+}
+
 Plugin.register(PLUGIN_ID, {
 	title: 'Ears Skin Editor',
 	author: 'HoodedHacker',
@@ -1159,6 +1187,7 @@ Plugin.register(PLUGIN_ID, {
 		on('undo', queueRefresh);
 		on('redo', queueRefresh);
 		on('update_visibility', queueRefresh);
+		on('save_project', onSaveProject);
 
 		queueRefresh();
 	},

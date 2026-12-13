@@ -33,7 +33,7 @@ const PART_ALIASES = {
 
 const normalise = (s) => String(s || '').toLowerCase().replace(/[_\-]+/g, ' ').trim();
 
-function isLayerCube(cube) {
+export function isLayerCube(cube) {
 	const n = normalise(cube.name);
 	return n.includes('layer') || n.includes('hat') || n.includes('jacket') || n.includes('sleeve');
 }

@@ -25,6 +25,7 @@ import * as V0 from '../src/codec-v0.js';
 import * as Bridge from '../src/bridge.js';
 import { buildGeometry } from '../src/bedrock-geometry.js';
 import * as SkinPack from '../src/skinpack.js';
+import * as Explode from '../src/explode.js';
 
 const out = document.getElementById('out');
 let passed = 0, failed = 0;
@@ -416,6 +417,43 @@ section('skin pack');
 		check('slim carried through to the packaged geometry',
 			[withEars, without].every((g) => g.bones.find((x) => x.name === 'rightArm').cubes[0].size[0] === 3));
 	}
+}
+
+section('explode on save');
+{
+	// Explode each cube the way Blockbench's toggle does, then check that the
+	// save-time correction puts every one back exactly.
+	const parts = [
+		['Head', [-4, 24, -4], [4, 32, 4]],
+		['Hat Layer', [-4, 24, -4], [4, 32, 4]],
+		['Body', [-4, 12, -2], [4, 24, 2]],
+		['Right Arm', [4, 12, -2], [7, 24, 2]],
+		['Left Arm Layer', [-8, 12, -2], [-4, 24, 2]],
+		['Right Leg', [-0.1, 0, -2], [3.9, 12, 2]],
+		['Left Leg Layer', [-3.9, 0, -2], [0.1, 12, 2]],
+	];
+	const exploded = ([name, from, to]) => {
+		const k = Explode.explodeFactor(name);
+		const c = [(from[0] + to[0]) / 2, from[1], (from[2] + to[2]) / 2].map((v) => v * k);
+		return { name, uuid: name, from: from.map((v, i) => v + c[i]), to: to.map((v, i) => v + c[i]) };
+	};
+	const close = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+	const model = { elements: parts.map(exploded), editor_state: { exploded_view: true } };
+	model.elements.push(
+		{ type: 'mesh', uuid: 'ears', vertices: { a: [8, 20, 0] } },
+		{ type: 'mesh', uuid: 'own', vertices: { a: [1, 2, 3] } },
+	);
+	Explode.unexplodeModel(model, {
+		isGenerated: (uuid) => uuid === 'ears',
+		anchorOf: (uuid) => (uuid === 'ears' ? 'Head' : null),
+	});
+	check('every cube returns to its normal position',
+		parts.every(([, from, to], i) => close(model.elements[i].from, from) && close(model.elements[i].to, to)));
+	check('generated geometry moves with the cube it was built on',
+		close(model.elements.find((e) => e.uuid === 'ears').vertices.a, [8, 8, 0]));
+	check('meshes the user made are left alone',
+		close(model.elements.find((e) => e.uuid === 'own').vertices.a, [1, 2, 3]));
+	check('the saved editor state no longer claims to be exploded', model.editor_state.exploded_view === false);
 }
 
 section('result');

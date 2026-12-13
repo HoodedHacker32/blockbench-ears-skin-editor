@@ -2920,6 +2920,42 @@ Move those layers back to the top, or flatten the texture.`,
     return { blob, notes, count: skinEntries.length, slug };
   }
 
+  // src/explode.js
+  function explodeFactor(name) {
+    return String(name || "").toLowerCase().includes("leg") ? 1 : 0.5;
+  }
+  function explodeOffset(from, to, name) {
+    const k = explodeFactor(name);
+    const anchor = [(from[0] + to[0]) / 2, from[1], (from[2] + to[2]) / 2];
+    return anchor.map((v) => v * k / (1 + k));
+  }
+  var subtract = (vec, offset) => vec.map((v, i) => v - offset[i]);
+  function unexplodeModel(model2, { isGenerated = () => false, anchorOf = () => null } = {}) {
+    if (!model2 || !Array.isArray(model2.elements)) return 0;
+    const offsets = /* @__PURE__ */ new Map();
+    let moved = 0;
+    for (const el of model2.elements) {
+      if (el.type && el.type !== "cube") continue;
+      if (!Array.isArray(el.from) || !Array.isArray(el.to)) continue;
+      const offset = explodeOffset(el.from, el.to, el.name);
+      offsets.set(el.uuid, offset);
+      el.from = subtract(el.from, offset);
+      el.to = subtract(el.to, offset);
+      moved++;
+    }
+    for (const el of model2.elements) {
+      if (el.type !== "mesh" || !el.vertices || !isGenerated(el.uuid)) continue;
+      const offset = offsets.get(anchorOf(el.uuid));
+      if (!offset) continue;
+      for (const key of Object.keys(el.vertices)) {
+        el.vertices[key] = subtract(el.vertices[key], offset);
+      }
+      moved++;
+    }
+    if (model2.editor_state) model2.editor_state.exploded_view = false;
+    return moved;
+  }
+
   // src/index.js
   var PLUGIN_ID = "ears_skin_editor";
   var FORMATS = ["skin", FORMAT_ID];
@@ -3096,6 +3132,7 @@ Move those layers back to the top, or flatten the texture.`,
     if (!Format.single_texture) bindCubesToSkin(texture);
     const fingerprint = JSON.stringify([
       Project.uuid,
+      !!Project.exploded_view,
       vm.features,
       vm.slim,
       vm.jacket,
@@ -3811,6 +3848,23 @@ Bedrock geometry can't express everything Ears does, so these were left out:
     }
     queueRefresh();
   }
+  function onSaveProject(data) {
+    const model2 = data && data.model;
+    if (!model2 || !Project || !Project.exploded_view) return;
+    if (!Format || !FORMATS.includes(Format.id)) return;
+    const generated = new Set(generatedMeshes().map((m) => m.uuid));
+    unexplodeModel(model2, {
+      isGenerated: (uuid2) => generated.has(uuid2),
+      anchorOf: (uuid2) => {
+        const mesh = Mesh.all.find((m) => m.uuid === uuid2);
+        const group = mesh && mesh.parent;
+        if (!group || !Array.isArray(group.children)) return null;
+        const cubes = group.children.filter((c) => c instanceof Cube);
+        const cube = cubes.find((c) => !isLayerCube(c)) || cubes[0];
+        return cube ? cube.uuid : null;
+      }
+    });
+  }
   Plugin.register(PLUGIN_ID, {
     title: "Ears Skin Editor",
     author: "HoodedHacker",
@@ -3859,6 +3913,7 @@ Bedrock geometry can't express everything Ears does, so these were left out:
       on("undo", queueRefresh);
       on("redo", queueRefresh);
       on("update_visibility", queueRefresh);
+      on("save_project", onSaveProject);
       queueRefresh();
     },
     onunload() {
