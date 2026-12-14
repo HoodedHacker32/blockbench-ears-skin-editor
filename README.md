@@ -200,20 +200,28 @@ official manipulator does, and that a wing PNG survives the alpha-channel round 
 | `src/layers.js` | Writes exact RGB and alpha through managed texture layers |
 | `src/validate.js` | Checks hand-edited magic pixels are something Ears can read |
 | `src/skin.js` | Texture reads/writes through the undo system; PNG to canvas and back |
+| `src/pose.js` | Lets Blockbench's skin poses apply to this format, and keeps the Ears meshes with posed bones |
 | `src/index.js` | Plugin registration, panel UI, event wiring |
 
 ### How the format reuses Blockbench
 
 Rather than reimplementing the skin editor, the format leans on two things:
 
-- `pose_mode: true` is the whole of the posing feature. The pose Mode gates on `Format.pose_mode` and
-  the Skin Pose panel gates on the mode, so posing and its presets come along for free.
+- `pose_mode: true` turns on the pose Mode, and the Skin Pose panel gates on the mode, so posing and
+  its presets come along with it.
 - `Codecs.skin_model.parse()` builds the bones, cubes, box UVs, layer cubes and the UV template texture
   exactly as the built-in format does.
 
 The only patching is widening five built-in toolbar actions that hardcode `formats: ['skin']`
 (`toggle_skin_layer`, `convert_minecraft_skin_variant`, `explode_skin_model`, `custom_skin_poses`,
 `add_custom_skin_pose`). Those are restored on unload.
+
+Posing needs a little more (`src/pose.js`). Blockbench only poses a bone that has
+`skin_original_origin`, and that group property is registered for the `skin` format alone, so without
+help it is never saved or loaded in this one and the presets stop working once a project is reopened.
+The plugin widens that property, and the project's `skin_model` and `skin_pose`, to this format, and
+fills the origins in for projects saved before it did. Poses that shift bones (crouching, sitting)
+move only the bone's cubes, so the plugin also moves the bone's Ears meshes by the same amount.
 
 ### Why the geometry is mesh elements
 

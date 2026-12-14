@@ -2956,6 +2956,141 @@ Move those layers back to the top, or flatten the texture.`,
     return moved;
   }
 
+  // src/pose.js
+  var SKIN_PROPERTIES = [
+    ["Group", ["skin_original_origin"]],
+    ["ModelProject", ["skin_model", "skin_pose"]]
+  ];
+  var patched2 = [];
+  function widenFormats(condition, formatId) {
+    const formats = condition && condition.formats;
+    if (!Array.isArray(formats) || formats.includes(formatId)) return null;
+    formats.push(formatId);
+    return formats;
+  }
+  function narrowFormats(lists, formatId) {
+    for (const formats of lists) {
+      const i = formats.indexOf(formatId);
+      if (i !== -1) formats.splice(i, 1);
+    }
+    lists.length = 0;
+  }
+  function patchPoseProperties(formatId) {
+    for (const [className, names] of SKIN_PROPERTIES) {
+      const owner = typeof window !== "undefined" ? window[className] : void 0;
+      const properties = owner && owner.properties;
+      if (!properties) continue;
+      for (const name of names) {
+        const property = properties[name];
+        const changed = property && widenFormats(property.condition, formatId);
+        if (changed) patched2.push(changed);
+      }
+    }
+  }
+  function unpatchPoseProperties(formatId) {
+    narrowFormats(patched2, formatId);
+  }
+  function originalOrigins(modelJson) {
+    const model2 = typeof modelJson === "string" ? JSON.parse(modelJson) : modelJson;
+    const origins = {};
+    for (const bone of model2 && model2.bones || []) {
+      if (!bone.name || !Array.isArray(bone.pivot)) continue;
+      origins[bone.name] = [-bone.pivot[0], bone.pivot[1], bone.pivot[2]];
+    }
+    return origins;
+  }
+  var isZero = (vec) => vec.every((v) => v === 0);
+  function backfillOriginalOrigins(groups, origins) {
+    let filled = 0;
+    for (const group of groups) {
+      const origin = origins[group.name];
+      if (!origin) continue;
+      const current = group.skin_original_origin;
+      if (Array.isArray(current) && !(isZero(current) && !isZero(origin))) continue;
+      group.skin_original_origin = origin.slice();
+      filled++;
+    }
+    return filled;
+  }
+  function cubeMoves(before, after) {
+    const moves = /* @__PURE__ */ new Map();
+    for (const [group, from] of before) {
+      const now = after.get(group);
+      if (!now) continue;
+      const delta = now.map((v, i) => v - from[i]);
+      if (delta.some((v) => Math.abs(v) > 1e-9)) moves.set(group, delta);
+    }
+    return moves;
+  }
+  function baseCube(group) {
+    const cubes = (group.children || []).filter((c) => c instanceof Cube);
+    return cubes.find((c) => !/layer/i.test(String(c.name || ""))) || cubes[0] || null;
+  }
+  function snapshotCubes() {
+    const snapshot = /* @__PURE__ */ new Map();
+    for (const group of Group.all) {
+      const cube = baseCube(group);
+      if (cube) snapshot.set(group, cube.from.slice());
+    }
+    return snapshot;
+  }
+  function followPose(apply) {
+    if (!Format || !Format.meshes) return apply();
+    const before = snapshotCubes();
+    const result = apply();
+    const moved = [];
+    for (const [group, delta] of cubeMoves(before, snapshotCubes())) {
+      for (const child of group.children || []) {
+        if (!(child instanceof Mesh)) continue;
+        child.origin.V3_add(delta);
+        moved.push(child);
+      }
+    }
+    if (moved.length) {
+      Canvas.updateView({ elements: moved, element_aspects: { transform: true }, selection: true });
+    }
+    return result;
+  }
+  var wrapped = [];
+  function wrap(owner, key, makeWrapper) {
+    const original = owner && owner[key];
+    if (typeof original !== "function") return;
+    const hadOwn = Object.prototype.hasOwnProperty.call(owner, key);
+    owner[key] = makeWrapper(original);
+    wrapped.push(() => {
+      if (hadOwn) owner[key] = original;
+      else delete owner[key];
+    });
+  }
+  function installPoseFollow() {
+    const panel = typeof Panels !== "undefined" ? Panels.skin_pose : null;
+    wrap(
+      panel && panel.inside_vue,
+      "setPose",
+      (original) => function(...args) {
+        return followPose(() => original.apply(this, args));
+      }
+    );
+    wrap(
+      BarItems.custom_skin_poses,
+      "children",
+      (original) => function(...args) {
+        const options = original.apply(this, args);
+        for (const option of options || []) {
+          if (!option || typeof option !== "object" || typeof option.click !== "function") continue;
+          const click = option.click;
+          option.click = function(...clickArgs) {
+            return followPose(() => click.apply(this, clickArgs));
+          };
+        }
+        return options;
+      }
+    );
+  }
+  function uninstallPoseFollow() {
+    while (wrapped.length) wrapped.pop()();
+  }
+
   // src/index.js
   var PLUGIN_ID = "ears_skin_editor";
   var FORMATS = ["skin", FORMAT_ID];
@@ -3068,6 +3203,9 @@ Move those layers back to the top, or flatten the texture.`,
       vm.available = false;
       if (state2.preview) state2.preview.clear();
       return;
+    }
+    if (Format.id === FORMAT_ID) {
+      backfillOriginalOrigins(Group.all, originalOrigins(getModel(Project.skin_model).model));
     }
     const texture = getSkinTexture();
     if (!texture) {
@@ -3885,6 +4023,8 @@ Bedrock geometry can't express everything Ears does, so these were left out:
       state2.preview = new EarsPreview();
       registerFormat();
       patchSkinActions();
+      patchPoseProperties(FORMAT_ID);
+      installPoseFollow();
       buildPanel();
       state2.exportAction = new Action("export_ears_skin", {
         name: "Export Ears Skin",
@@ -3919,6 +4059,8 @@ Bedrock geometry can't express everything Ears does, so these were left out:
     onunload() {
       for (const [event, handler] of Object.entries(listeners)) Blockbench.removeListener(event, handler);
       unpatchSkinActions();
+      uninstallPoseFollow();
+      unpatchPoseProperties(FORMAT_ID);
       unregisterFormat();
       if (state2.exportAction) {
         MenuBar.removeAction("file.export.export_ears_skin");

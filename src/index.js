@@ -22,6 +22,8 @@ import * as Validate from './validate.js';
 import * as Layers from './layers.js';
 import * as SkinPack from './skinpack.js';
 import * as Explode from './explode.js';
+import * as Pose from './pose.js';
+import { getModel } from './presets.js';
 import { EarsPreview, isLayerCube } from './renderer.js';
 
 const PLUGIN_ID = 'ears_skin_editor';
@@ -168,6 +170,12 @@ function refresh() {
 		vm.available = false;
 		if (state.preview) state.preview.clear();
 		return;
+	}
+
+	// Projects saved before pose.js existed have no original origins on their
+	// bones, and Blockbench won't pose a bone without one.
+	if (Format.id === Fmt.FORMAT_ID) {
+		Pose.backfillOriginalOrigins(Group.all, Pose.originalOrigins(getModel(Project.skin_model).model));
 	}
 
 	const texture = Skin.getSkinTexture();
@@ -1156,6 +1164,8 @@ Plugin.register(PLUGIN_ID, {
 		state.preview = new EarsPreview();
 		Fmt.registerFormat();
 		Fmt.patchSkinActions();
+		Pose.patchPoseProperties(Fmt.FORMAT_ID);
+		Pose.installPoseFollow();
 		buildPanel();
 
 		state.exportAction = new Action('export_ears_skin', {
@@ -1195,6 +1205,8 @@ Plugin.register(PLUGIN_ID, {
 	onunload() {
 		for (const [event, handler] of Object.entries(listeners)) Blockbench.removeListener(event, handler);
 		Fmt.unpatchSkinActions();
+		Pose.uninstallPoseFollow();
+		Pose.unpatchPoseProperties(Fmt.FORMAT_ID);
 		Fmt.unregisterFormat();
 		if (state.exportAction) {
 			MenuBar.removeAction('file.export.export_ears_skin');

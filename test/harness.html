@@ -26,6 +26,8 @@ import * as Bridge from '../src/bridge.js';
 import { buildGeometry } from '../src/bedrock-geometry.js';
 import * as SkinPack from '../src/skinpack.js';
 import * as Explode from '../src/explode.js';
+import * as Pose from '../src/pose.js';
+import { MODELS } from '../src/presets.js';
 
 const out = document.getElementById('out');
 let passed = 0, failed = 0;
@@ -454,6 +456,52 @@ section('explode on save');
 	check('meshes the user made are left alone',
 		close(model.elements.find((e) => e.uuid === 'own').vertices.a, [1, 2, 3]));
 	check('the saved editor state no longer claims to be exploded', model.editor_state.exploded_view === false);
+}
+
+section('posing');
+{
+	// Blockbench gates the property the pose presets rely on to one format.
+	const condition = { formats: ['skin'] };
+	const changed = Pose.widenFormats(condition, 'ears_skin');
+	eq('the property condition takes in our format', condition.formats, ['skin', 'ears_skin']);
+	check('widening twice changes nothing', Pose.widenFormats(condition, 'ears_skin') === null);
+	check('a condition without a format list is left alone', Pose.widenFormats({ modes: ['pose'] }, 'ears_skin') === null);
+	Pose.narrowFormats([changed], 'ears_skin');
+	eq('unloading restores the original condition', condition.formats, ['skin']);
+
+	// Original origins come from the model's pivots, with X negated like the codec.
+	for (const id of Object.keys(MODELS)) {
+		const origins = Pose.originalOrigins(MODELS[id].model);
+		eq(`${id}: head origin`, origins['Head'], [-0, 24, 0]);
+		eq(`${id}: right arm origin`, origins['Right Arm'], [5, 22, 0]);
+		eq(`${id}: left leg origin`, origins['Left Leg'], [-1.9, 12, 0]);
+	}
+
+	// A project saved before the fix: posed (one bone shifted), no original origins.
+	const origins = Pose.originalOrigins(MODELS.steve.model);
+	const groups = [
+		{ name: 'Head', origin: [0, 21, 1] },
+		{ name: 'Right Arm', origin: [5, 22, 0], skin_original_origin: [5, 22, 0] },
+		{ name: 'Extra Bone', origin: [1, 2, 3] },
+		// What Blockbench gives a bone loaded from a file that lacks the property.
+		{ name: 'Left Leg', origin: [-1.9, 12, 0], skin_original_origin: [0, 0, 0] },
+	];
+	eq('only bones missing an origin are filled in', Pose.backfillOriginalOrigins(groups, origins), 2);
+	eq('the filled origin is the unposed pivot, not the saved posed one', groups[0].skin_original_origin, [-0, 24, 0]);
+	eq('a zero default on a standard bone counts as missing', groups[3].skin_original_origin, [-1.9, 12, 0]);
+	eq('a real origin is kept', groups[1].skin_original_origin, [5, 22, 0]);
+	check('bones the player model doesn\'t have are left alone', !('skin_original_origin' in groups[2]));
+	check('the filled origin is a copy', groups[0].skin_original_origin !== origins['Head']);
+
+	// Meshes follow by however far their bone's cubes moved.
+	const a = {}, b = {}, c = {};
+	const moves = Pose.cubeMoves(
+		new Map([[a, [0, 0, 0]], [b, [1, 2, 3]], [c, [4, 4, 4]]]),
+		new Map([[a, [0, -3, 1]], [b, [1, 2, 3]]])
+	);
+	eq('a bone whose cubes moved is reported with its offset', moves.get(a), [0, -3, 1]);
+	check('a bone that only rotated is not', !moves.has(b));
+	check('a bone that vanished is not', !moves.has(c));
 }
 
 section('result');

@@ -5,14 +5,14 @@
 // Minecraft Skin and gets its own setup dialog. It deliberately reuses
 // Blockbench's own machinery rather than reimplementing it:
 //
-//   * `pose_mode: true` is all that's needed for the full pose system -- the
-//     pose Mode gates on Format.pose_mode, and the Skin Pose panel gates on the
-//     mode, so posing and the pose presets come along for free.
+//   * `pose_mode: true` turns on the pose Mode, and with it the Skin Pose
+//     panel. The presets also need a group property Blockbench registers for
+//     the skin format only; src/pose.js widens that to this format.
 //   * `Codecs.skin_model.parse()` builds the bones, cubes, box UVs, layer cubes
 //     and the template texture exactly as the built-in skin format does.
 //
-// The only patching needed is widening the handful of built-in toolbar actions
-// that hardcode `formats: ['skin']`.
+// The only other patching needed is widening the handful of built-in toolbar
+// actions that hardcode `formats: ['skin']`.
 // ---------------------------------------------------------------------------
 
 import * as Codec from './codec.js';
