@@ -2585,6 +2585,19 @@ Move those layers back to the top, or flatten the texture.`,
     "STAR_OVERLAP"
   ];
   var quad = (x, y, z, w, h, u, v) => ({ origin: [x, y, z], size: [w, h, 0], uv: [u, v] });
+  var frontQuad = (x, y, z, w, h, u, v) => ({
+    origin: [x, y, z],
+    size: [w, h, 0],
+    uv: { north: { uv: [u, v], uv_size: [w, h] } }
+  });
+  var BACK_OFFSET = 0.01;
+  var earBack = (x, y, z, w, h, u, v) => ({
+    origin: [x + (w - h) / 2, y + (h - w) / 2, z + BACK_OFFSET],
+    size: [h, w, 0],
+    pivot: [x + w / 2, y + h / 2, z + BACK_OFFSET],
+    rotation: [0, 0, 90],
+    uv: { south: { uv: [u, v], uv_size: [h, w] } }
+  });
   function anchorZ(earAnchor) {
     if (earAnchor === "BACK") return 8;
     if (earAnchor === "FRONT") return 0;
@@ -2683,13 +2696,26 @@ Move those layers back to the top, or flatten the texture.`,
         name: "ears",
         parent: "head",
         pivot: [0, 32, z],
-        cubes: [quad(HEAD.x - 4, HEAD.y + 8, z, 16, 8, 24, 0)]
+        cubes: [
+          frontQuad(HEAD.x - 4, HEAD.y + 8, z, 16, 8, 24, 0),
+          earBack(HEAD.x - 4, HEAD.y + 8, z, 16, 8, 56, 28)
+        ]
       }];
     }
     if (features.earMode === "SIDES") {
       return [
-        { name: "ear_right", parent: "head", pivot: [-8, 28, z], cubes: [quad(HEAD.x - 8, HEAD.y, z, 8, 8, 24, 0)] },
-        { name: "ear_left", parent: "head", pivot: [8, 28, z], cubes: [quad(HEAD.x + 8, HEAD.y, z, 8, 8, 32, 0)] }
+        {
+          name: "ear_right",
+          parent: "head",
+          pivot: [-8, 28, z],
+          cubes: [frontQuad(HEAD.x - 8, HEAD.y, z, 8, 8, 24, 0), earBack(HEAD.x - 8, HEAD.y, z, 8, 8, 56, 28)]
+        },
+        {
+          name: "ear_left",
+          parent: "head",
+          pivot: [8, 28, z],
+          cubes: [frontQuad(HEAD.x + 8, HEAD.y, z, 8, 8, 32, 0), earBack(HEAD.x + 8, HEAD.y, z, 8, 8, 56, 36)]
+        }
       ];
     }
     return [];

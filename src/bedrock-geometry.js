@@ -15,7 +15,10 @@
 //
 // Head anchor is therefore (-4, 24, -4) and the torso's (-4, 12, -2).
 //
-// Everything here is expressed with BOX UV and bone-level rotation only. That's
+// Ears are the exception below: they use per-face UV so each side draws the
+// texture Ears gives it (see frontQuad and earBack).
+//
+// Everything else here is expressed with BOX UV and bone-level rotation only. That's
 // not a constraint the format imposes -- skin packs use the same 1.12.0
 // geometry the game's own `vanilla` skin pack uses -- it's just what Ears wants:
 // it draws flat quads, and a zero-depth cube's box UV lands exactly on [u, v].
@@ -66,6 +69,34 @@ export const SUPPORTED_TAIL_MODES = [
  * exactly [u, v] at size [w, h] -- no per-face UV needed.
  */
 const quad = (x, y, z, w, h, u, v) => ({ origin: [x, y, z], size: [w, h, 0], uv: [u, v] });
+
+/**
+ * The same flat quad, drawing its north (front) face only.
+ *
+ * A zero-depth box still has a south face, and box UV points it at [u + w, v]:
+ * for ears that is the hat layer's top and bottom, which then shows on the back
+ * of the ears. Per-face UV (part of the 1.12.0 format) draws only the faces it
+ * lists, so the back can come from where Ears actually keeps it.
+ */
+const frontQuad = (x, y, z, w, h, u, v) => ({
+	origin: [x, y, z], size: [w, h, 0], uv: { north: { uv: [u, v], uv_size: [w, h] } },
+});
+
+/** How far a back face sits behind its front, so the two never z-fight. */
+const BACK_OFFSET = 0.01;
+
+/**
+ * The back of a w x h ear quad. Ears stores ear backs turned a quarter-turn in
+ * the x=56 strip (h wide, w tall), so this is an h x w face turned 90 degrees
+ * about the quad's centre, which lands every corner where Ears puts it.
+ */
+const earBack = (x, y, z, w, h, u, v) => ({
+	origin: [x + (w - h) / 2, y + (h - w) / 2, z + BACK_OFFSET],
+	size: [h, w, 0],
+	pivot: [x + w / 2, y + h / 2, z + BACK_OFFSET],
+	rotation: [0, 0, 90],
+	uv: { south: { uv: [u, v], uv_size: [h, w] } },
+});
 
 /** Ears' EarAnchor as a Z offset from the front of the head. */
 function anchorZ(earAnchor) {
@@ -146,14 +177,23 @@ function earBones(features) {
 		// translate(-4,-16,0) then a 16x8 quad -- sits directly on top of the head.
 		return [{
 			name: 'ears', parent: 'head', pivot: [0, 32, z],
-			cubes: [quad(HEAD.x - 4, HEAD.y + 8, z, 16, 8, 24, 0)],
+			cubes: [
+				frontQuad(HEAD.x - 4, HEAD.y + 8, z, 16, 8, 24, 0),
+				earBack(HEAD.x - 4, HEAD.y + 8, z, 16, 8, 56, 28),
+			],
 		}];
 	}
 	if (features.earMode === 'SIDES') {
 		// translate(-8,-8,0), then +16 on X for the second ear.
 		return [
-			{ name: 'ear_right', parent: 'head', pivot: [-8, 28, z], cubes: [quad(HEAD.x - 8, HEAD.y, z, 8, 8, 24, 0)] },
-			{ name: 'ear_left', parent: 'head', pivot: [8, 28, z], cubes: [quad(HEAD.x + 8, HEAD.y, z, 8, 8, 32, 0)] },
+			{
+				name: 'ear_right', parent: 'head', pivot: [-8, 28, z],
+				cubes: [frontQuad(HEAD.x - 8, HEAD.y, z, 8, 8, 24, 0), earBack(HEAD.x - 8, HEAD.y, z, 8, 8, 56, 28)],
+			},
+			{
+				name: 'ear_left', parent: 'head', pivot: [8, 28, z],
+				cubes: [frontQuad(HEAD.x + 8, HEAD.y, z, 8, 8, 32, 0), earBack(HEAD.x + 8, HEAD.y, z, 8, 8, 56, 36)],
+			},
 		];
 	}
 	return [];

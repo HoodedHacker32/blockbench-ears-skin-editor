@@ -207,11 +207,16 @@ section('bedrock geometry');
 			snoutWidth: 4, snoutHeight: 2, snoutDepth: 2, snoutOffset: 1,
 			tailMode: 'DOWN', tailSegments: 1,
 		});
-		const ears = bone(bones, 'ears').cubes[0];
+		const [ears, earsBack] = bone(bones, 'ears').cubes;
 		eq('ABOVE ears origin', ears.origin, [-8, 32, 0]);
 		eq('ABOVE ears size', ears.size, [16, 8, 0]);
-		eq('ABOVE ears uses box uv 24,0', ears.uv, [24, 0]);
-		check('no per-face uv anywhere', !JSON.stringify(bones).includes('"north"'));
+		eq('ABOVE ears front is a north face at 24,0 only', ears.uv, { north: { uv: [24, 0], uv_size: [16, 8] } });
+		eq('ABOVE ears back reads 56,28 (8x16) only', earsBack.uv, { south: { uv: [56, 28], uv_size: [8, 16] } });
+		eq('ABOVE ears back is turned a quarter about the quad centre',
+			[earsBack.origin, earsBack.size, earsBack.pivot, earsBack.rotation],
+			[[-4, 28, 0.01], [8, 16, 0], [0, 36, 0.01], [0, 0, 90]]);
+		check('per-face uv is used by the ears only',
+			bones.filter((b) => JSON.stringify(b).includes('"north"')).every((b) => /^ear/.test(b.name)));
 
 		const tail = bone(bones, 'tail');
 		eq('tail origin', tail.cubes[0].origin, [-4, 2, 2]);
@@ -223,7 +228,33 @@ section('bedrock geometry');
 		const { bones } = build({ earMode: 'SIDES', earAnchor: 'CENTER' });
 		eq('SIDES right ear origin', bone(bones, 'ear_right').cubes[0].origin, [-12, 24, 0]);
 		eq('SIDES left ear origin', bone(bones, 'ear_left').cubes[0].origin, [4, 24, 0]);
-		eq('SIDES left ear uv', bone(bones, 'ear_left').cubes[0].uv, [32, 0]);
+		eq('SIDES left ear uv', bone(bones, 'ear_left').cubes[0].uv, { north: { uv: [32, 0], uv_size: [8, 8] } });
+		eq('SIDES right ear back uv', bone(bones, 'ear_right').cubes[1].uv, { south: { uv: [56, 28], uv_size: [8, 8] } });
+		eq('SIDES left ear back uv', bone(bones, 'ear_left').cubes[1].uv, { south: { uv: [56, 36], uv_size: [8, 8] } });
+	}
+
+	// The ear backs must read exactly what Ears itself draws on the back of each
+	// ear, so check them against ears-common rather than against a table.
+	for (const mode of ['ABOVE', 'SIDES']) {
+		const img = new ImageData(64, 64);
+		Codec.writeFeatures(img, { ...Codec.defaultFeatures(), enabled: true, earMode: mode, earAnchor: 'CENTER' });
+		const rect = (o) => {
+			const xs = o.uvs.map(([u]) => Math.round(u * 64)), ys = o.uvs.map(([, v]) => Math.round(v * 64));
+			return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+		};
+		const quads = Bridge.buildQuads(img, { slim: true }).objects.filter((o) => o.type === 'quad');
+		const want = quads.filter((o) => o.back).map(rect).sort().join(' ');
+		const { bones } = build({ earMode: mode, earAnchor: 'CENTER' });
+		const have = bones.filter((b) => /^ear/.test(b.name)).flatMap((b) => b.cubes)
+			.filter((c) => c.uv.south).map((c) => [...c.uv.south.uv, ...c.uv.south.uv_size]).sort().join(' ');
+		eq(`${mode} ear backs match ears-common`, have, want);
+		// Ears turns the back a quarter: the corner it pairs with the front's
+		// bottom-left texel is the back region's bottom-left (u min, v max).
+		const front = quads.find((o) => !o.back), back = quads.find((o) => o.back);
+		const px = (o, i) => o.uvs[i].map((n) => Math.round(n * 64));
+		const r = rect(back);
+		eq(`${mode} back's first corner is its bottom-left`, px(back, 0), [r[0], r[1] + r[3]]);
+		eq(`${mode} front's first corner is its bottom-left`, px(front, 0), [rect(front)[0], rect(front)[1] + rect(front)[3]]);
 	}
 
 	{
