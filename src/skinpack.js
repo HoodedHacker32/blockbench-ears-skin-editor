@@ -1,16 +1,16 @@
 // ---------------------------------------------------------------------------
 // Exports a Bedrock skin pack (.mcpack) from one or more Ears skins.
 //
-// This is the way Ears features can reach Bedrock at all. A Bedrock addon can't
-// read magic pixels -- nothing in that pipeline can sample a texture -- but this
-// plugin already reads them, so the configuration is resolved here and baked
-// into per-skin geometry. The pack travels with the player and is visible to
-// everyone, with no world addon required.
+// Bedrock skin packs can only use the game's two built-in player models,
+// geometry.humanoid.custom (wide) and geometry.humanoid.customSlim (slim).
+// A pack that ships its own geometry.json is not an error: the game quietly
+// drops the custom model and draws the wide one, which stretches a slim skin.
+// So the pack points every skin at a built-in model, and the export reports
+// which Ears features won't show up on Bedrock.
 // ---------------------------------------------------------------------------
 
 import * as Codec from './codec.js';
 import * as CodecV0 from './codec-v0.js';
-import { buildGeometry, geometryEntry } from './bedrock-geometry.js';
 
 /** Bedrock identifiers and .lang keys are far pickier than filenames. */
 function slugify(name, fallback) {
@@ -59,10 +59,7 @@ function toDataURL(file) {
 	return `data:image/png;base64,${btoa(binary)}`;
 }
 
-/**
- * Read one skin: its pixels, its Ears configuration, and whether we can express
- * that configuration in Bedrock geometry.
- */
+/** Read one skin: its pixels and its Ears configuration. */
 export async function inspectSkin(file) {
 	const dataUrl = toDataURL(file);
 	if (!dataUrl) return { name: file.name, error: 'could not read the file' };
@@ -87,8 +84,20 @@ export async function inspectSkin(file) {
 
 /** One-line description of what was found in a skin, for the export dialog. */
 export function summarise(result) {
+	const bits = earsParts(result);
+	if (!bits) return 'no Ears data (plain skin)';
+	return bits.length ? `${result.version} — ${bits.join(', ')}` : `${result.version} — nothing enabled`;
+}
+
+/** The built-in Bedrock player model for an arm style. */
+export function builtInGeometry(slim) {
+	return slim ? 'geometry.humanoid.customSlim' : 'geometry.humanoid.custom';
+}
+
+/** The Ears parts a skin turns on, or null if it carries no Ears data. */
+function earsParts(result) {
 	const { features, version } = result;
-	if (!features || version === 'none' || !features.enabled) return 'no Ears data (plain skin)';
+	if (!features || version === 'none' || !features.enabled) return null;
 	const bits = [];
 	if (features.earMode !== 'NONE') bits.push(`${features.earMode.toLowerCase().replace('_', ' ')} ears`);
 	if (features.tailMode !== 'NONE') {
@@ -100,7 +109,7 @@ export function summarise(result) {
 	if (features.claws) bits.push('claws');
 	if (features.horn) bits.push('horn');
 	if (features.wingMode && features.wingMode !== 'NONE') bits.push('wings');
-	return bits.length ? `${version} — ${bits.join(', ')}` : `${version} — nothing enabled`;
+	return bits;
 }
 
 /**
@@ -112,13 +121,11 @@ export function summarise(result) {
 export async function buildPack(skins, options) {
 	const packName = options.packName || 'Ears Skins';
 	const slug = slugify(packName, 'EarsSkins');
+	const geometry = builtInGeometry(options.slim);
 	const zip = new JSZip();
 
-	// Same layout as the game's own `vanilla` skin pack: one array of entries,
-	// each carrying its identifier inside `description`.
-	const geometries = [];
 	const skinEntries = [];
-	const lang = [`pack.name=${packName}`, `pack.description=Ears skins with baked geometry`, `skinpack.${slug}=${packName}`];
+	const lang = [`pack.name=${packName}`, `pack.description=${packName}`, `skinpack.${slug}=${packName}`];
 	const notes = [];
 
 	const used = new Set();
@@ -127,24 +134,14 @@ export async function buildPack(skins, options) {
 		while (used.has(id)) id = `${id}_${index + 1}`;
 		used.add(id);
 
-		// One dotted segment only. Bedrock reads `geometry.a:geometry.b` as
-		// inheritance, so keep these plain and unambiguous.
-		const identifier = `geometry.${slug}_${id}`;
-		const { bones, unsupported } = buildGeometry(skin.features, { slim: options.slim });
-		geometries.push(geometryEntry(identifier, bones));
-
 		const fileName = `${id}.png`;
 		zip.file(fileName, skin.dataUrl.split(',')[1], { base64: true });
 
-		skinEntries.push({
-			localization_name: id,
-			geometry: identifier,
-			texture: fileName,
-			type: 'free',
-		});
+		skinEntries.push({ localization_name: id, geometry, texture: fileName, type: 'free' });
 		lang.push(`skin.${slug}.${id}=${skin.name.replace(/\.png$/i, '')}`);
 
-		if (unsupported.length) notes.push(`${skin.name}: ${unsupported.join(', ')} not represented`);
+		const parts = earsParts(skin);
+		if (parts && parts.length) notes.push(`${skin.name}: ${parts.join(', ')}`);
 	});
 
 	// `header.name` is the literal pack name, not a `pack.name` lang key. A key
@@ -164,11 +161,6 @@ export async function buildPack(skins, options) {
 		skins: skinEntries,
 		serialize_name: slug,
 		localization_name: slug,
-	}, null, 2));
-
-	zip.file('geometry.json', JSON.stringify({
-		format_version: '1.12.0',
-		'minecraft:geometry': geometries,
 	}, null, 2));
 
 	zip.file('texts/en_US.lang', lang.join('\n') + '\n');

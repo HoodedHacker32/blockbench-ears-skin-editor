@@ -17,8 +17,7 @@ the mod's actual output rather than a reimplementation that drifts.
   has magic pixels, the dialog detects them and fills every field in. Leave them alone and the original
   bytes are preserved untouched — no lossy re-encode of the quantised values.
 - **Export a Bedrock skin pack.** `File → Export → Export Ears Skin Pack` packages any number of skins
-  as a `.mcpack`, reading each one's magic pixels and baking matching geometry into it — see
-  [Bedrock skin packs](#bedrock-skin-packs).
+  as a `.mcpack` for Bedrock. Ears parts don't show there — see [Bedrock skin packs](#bedrock-skin-packs).
 - **Export as a single PNG.** `File → Export → Export Ears Skin` writes the one image you upload to
   Mojang, magic pixels and embedded wing/cape included.
 - **A real skin editor, not a side panel.** The format reuses Blockbench's own skin machinery, so you
@@ -109,56 +108,19 @@ anything to show up in game. There is no config file.
 
 ## Bedrock skin packs
 
-`File → Export → Export Ears Skin Pack` turns Ears skins into a Bedrock `.mcpack`. Pick as many PNGs
-as you like; the currently open project is included automatically. Each one is inspected, and the
-dialog tells you what it found before anything is written.
+`File → Export → Export Ears Skin Pack` packages skins as a Bedrock `.mcpack`. Pick as many PNGs as
+you like; the currently open project is included automatically. Each one is inspected, and the dialog
+tells you what it found before anything is written.
 
-**Why this exists.** Ears is Java-only, and a Bedrock addon can never read magic pixels — resource
-packs are declarative JSON with no texture sampling in Molang, the Script API is gameplay-only, and
-there's no moddable shader stage. But *this plugin* reads them already, so the configuration is
-resolved at export time and baked into per-skin geometry. The pack travels with the player, is visible
-to everyone, and needs no world addon.
+**Ears parts don't show on Bedrock.** Bedrock skin packs can only use the game's two built-in player
+models, `geometry.humanoid.custom` (wide) and `geometry.humanoid.customSlim` (slim) — see Microsoft's
+[skin pack guide](https://learn.microsoft.com/en-us/minecraft/creator/documents/packagingaskinpack).
+A pack that ships its own `geometry.json` doesn't fail to import: the game quietly drops the custom
+model and draws the wide one, which stretches a slim skin. So the export points every skin at a
+built-in model, and after exporting it lists the Ears parts each skin carries that Bedrock won't draw.
 
-The geometry mapping is the same one `src/renderer.js` uses, and was verified by loading the output in
-Blockbench and measuring it against the Java implementation:
-
-| Bone | Bedrock box | Why |
-| --- | --- | --- |
-| `ears` (above) | x −8..8, y 32..40, z 0 | head ends at y 32; the quad is 16 wide and centred |
-| `snout` | derived from the skin's own width/height/depth/offset | head front is z −4 |
-| `tail` | y 3.6..14, z 2..8 for a 30° swing | hangs off the torso, swinging **backward** |
-
-Multi-segment tails become a chain of parented bones, one per segment, each carrying its own bend
-angle — so a three-segment tail exports as three bones, not one straight quad.
-
-The reference for all of this is the game's own skin pack, at
-`data/skin_packs/vanilla/` inside the Minecraft install. The export copies its
-`geometry.humanoid.custom` / `.customSlim` bones verbatim — quirks included, down to the two models
-disagreeing on the sign of the cape pivot — and appends the Ears bones after them, so the only thing
-that ever differs from a stock player is the parts Ears adds.
-
-That pack is `format_version: 2` in the manifest with a **literal** `header.name`, and
-`format_version: "1.12.0"` geometry with entries in a `minecraft:geometry` array. Getting either wrong
-is silent: Bedrock discards the geometry and falls back to the default player model, so you see 4px
-arms and no Ears parts. Box UV and bone-level rotation are used throughout anyway — not because the
-format requires it, but because a zero-depth cube's box UV lands exactly on `[u, v]`, which is what
-Ears' flat quads want. It's also why the snout is built from flat quads in rotated bones the way Ears
-itself draws it rather than as a single box.
-
-### What doesn't survive the trip
-
-Bedrock geometry can't express everything Ears does. The export tells you exactly what it dropped for
-each skin rather than silently producing something wrong:
-
-- **Ear modes** other than above and sides (tall, cross, floppy, out, around, behind) — these need
-  rotated UVs or rotated bone chains that aren't implemented yet.
-- **The vertical tail mode.** Every other tail mode exports — down, back, up, cross, overlapping cross,
-  star and overlapping star — including per-segment bend angles, the cross/star blades, and Ears' rule
-  that a bent tail uses a 90° base angle instead of 80°.
-- **Claws, horn, chest, emissive.**
-- **Wings and capes** — those are whole PNGs hidden in the skin's alpha channel, and a skin pack has
-  nowhere to put a second texture per skin.
-- **Persona skins can't participate at all**, since they have no editable 64×64 atlas.
+The pack follows the game's own `vanilla` skin pack: `format_version: 2` in the manifest with a
+**literal** `header.name` (a lang key there leaves the import in a folder called "pack.name").
 
 Arm style (wide/slim) is chosen once for the whole pack; there's no per-skin override yet.
 
@@ -194,7 +156,6 @@ official manipulator does, and that a wing PNG survives the alpha-channel round 
 | `src/format.js` | The "Ears Skin" model format and its setup dialog |
 | `src/presets.js` | Player model definitions and the starting feature presets |
 | `src/regions.js` | Derives which texture pixels the current config reads |
-| `src/bedrock-geometry.js` | Turns an Ears feature set into Bedrock entity geometry |
 | `src/skinpack.js` | Builds the Bedrock `.mcpack` |
 | `src/meshbuilder.js` | Builds the Ears quads as real, paintable Blockbench mesh elements |
 | `src/layers.js` | Writes exact RGB and alpha through managed texture layers |

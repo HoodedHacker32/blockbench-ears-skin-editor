@@ -2555,274 +2555,6 @@ Move those layers back to the top, or flatten the texture.`,
   var hex = (px) => [px.r, px.g, px.b].map((n) => n.toString(16).padStart(2, "0")).join("").toUpperCase();
   var cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-  // src/bedrock-geometry.js
-  var HEAD = { x: -4, y: 24, z: -4 };
-  var TORSO = { x: -4, y: 12, z: -2 };
-  var FAN_MODES = ["BACK", "CROSS", "CROSS_OVERLAP", "STAR", "STAR_OVERLAP"];
-  function tailBaseAngle(mode, bend0) {
-    if (mode === "DOWN") return 30;
-    if (mode === "UP") return 130;
-    if (FAN_MODES.includes(mode)) return bend0 !== 0 ? 90 : 80;
-    return void 0;
-  }
-  function tailFan(mode) {
-    if (mode === "CROSS" || mode === "CROSS_OVERLAP") return [90];
-    if (mode === "STAR" || mode === "STAR_OVERLAP") return [45, 90, 135];
-    return [];
-  }
-  function tailOverlap(mode) {
-    return mode === "CROSS_OVERLAP" || mode === "STAR_OVERLAP" ? 4 : 0;
-  }
-  var SUPPORTED_EAR_MODES = ["NONE", "ABOVE", "SIDES"];
-  var SUPPORTED_TAIL_MODES = [
-    "NONE",
-    "DOWN",
-    "BACK",
-    "UP",
-    "CROSS",
-    "CROSS_OVERLAP",
-    "STAR",
-    "STAR_OVERLAP"
-  ];
-  var quad = (x, y, z, w, h, u, v) => ({ origin: [x, y, z], size: [w, h, 0], uv: [u, v] });
-  var frontQuad = (x, y, z, w, h, u, v) => ({
-    origin: [x, y, z],
-    size: [w, h, 0],
-    uv: { north: { uv: [u, v], uv_size: [w, h] } }
-  });
-  var BACK_OFFSET = 0.01;
-  var earBack = (x, y, z, w, h, u, v) => ({
-    origin: [x + (w - h) / 2, y + (h - w) / 2, z + BACK_OFFSET],
-    size: [h, w, 0],
-    pivot: [x + w / 2, y + h / 2, z + BACK_OFFSET],
-    rotation: [0, 0, 90],
-    uv: { south: { uv: [u, v], uv_size: [h, w] } }
-  });
-  function anchorZ(earAnchor) {
-    if (earAnchor === "BACK") return 8;
-    if (earAnchor === "FRONT") return 0;
-    return 4;
-  }
-  function vanillaBones(slim) {
-    const armWidth = slim ? 3 : 4;
-    const armY = slim ? 11.5 : 12;
-    const armPivotY = slim ? 21.5 : 22;
-    const rightArmX = slim ? -7 : -8;
-    const capeZ = slim ? -3 : 3;
-    return [
-      { name: "root", pivot: [0, 0, 0] },
-      { name: "waist", parent: "root", pivot: [0, 12, 0] },
-      {
-        name: "body",
-        parent: "waist",
-        pivot: [0, 24, 0],
-        cubes: [{ origin: [-4, 12, -2], size: [8, 12, 4], uv: [16, 16] }]
-      },
-      {
-        name: "head",
-        parent: "body",
-        pivot: [0, 24, 0],
-        cubes: [{ origin: [-4, 24, -4], size: [8, 8, 8], uv: [0, 0] }]
-      },
-      { name: "cape", parent: "body", pivot: [0, 24, capeZ] },
-      {
-        name: "hat",
-        parent: "head",
-        pivot: [0, 24, 0],
-        cubes: [{ origin: [-4, 24, -4], size: [8, 8, 8], uv: [32, 0], inflate: 0.5 }]
-      },
-      {
-        name: "leftArm",
-        parent: "body",
-        pivot: [5, armPivotY, 0],
-        cubes: [{ origin: [4, armY, -2], size: [armWidth, 12, 4], uv: [32, 48] }]
-      },
-      {
-        name: "leftSleeve",
-        parent: "leftArm",
-        pivot: [5, armPivotY, 0],
-        cubes: [{ origin: [4, armY, -2], size: [armWidth, 12, 4], uv: [48, 48], inflate: 0.25 }]
-      },
-      { name: "leftItem", parent: "leftArm", pivot: [6, 15, 1] },
-      {
-        name: "rightArm",
-        parent: "body",
-        pivot: [-5, armPivotY, 0],
-        cubes: [{ origin: [rightArmX, armY, -2], size: [armWidth, 12, 4], uv: [40, 16] }]
-      },
-      {
-        name: "rightSleeve",
-        parent: "rightArm",
-        pivot: [-5, armPivotY, 0],
-        cubes: [{ origin: [rightArmX, armY, -2], size: [armWidth, 12, 4], uv: [40, 32], inflate: 0.25 }]
-      },
-      { name: "rightItem", parent: "rightArm", pivot: [-6, 15, 1] },
-      {
-        name: "leftLeg",
-        parent: "root",
-        pivot: [1.9, 12, 0],
-        cubes: [{ origin: [-0.1, 0, -2], size: [4, 12, 4], uv: [16, 48] }]
-      },
-      {
-        name: "leftPants",
-        parent: "leftLeg",
-        pivot: [1.9, 12, 0],
-        cubes: [{ origin: [-0.1, 0, -2], size: [4, 12, 4], uv: [0, 48], inflate: 0.25 }]
-      },
-      {
-        name: "rightLeg",
-        parent: "root",
-        pivot: [-1.9, 12, 0],
-        cubes: [{ origin: [-3.9, 0, -2], size: [4, 12, 4], uv: [0, 16] }]
-      },
-      {
-        name: "rightPants",
-        parent: "rightLeg",
-        pivot: [-1.9, 12, 0],
-        cubes: [{ origin: [-3.9, 0, -2], size: [4, 12, 4], uv: [0, 32], inflate: 0.25 }]
-      },
-      {
-        name: "jacket",
-        parent: "body",
-        pivot: [0, 24, 0],
-        cubes: [{ origin: [-4, 12, -2], size: [8, 12, 4], uv: [16, 32], inflate: 0.25 }]
-      }
-    ];
-  }
-  function earBones(features) {
-    const z = HEAD.z + anchorZ(features.earAnchor);
-    if (features.earMode === "ABOVE") {
-      return [{
-        name: "ears",
-        parent: "head",
-        pivot: [0, 32, z],
-        cubes: [
-          frontQuad(HEAD.x - 4, HEAD.y + 8, z, 16, 8, 24, 0),
-          earBack(HEAD.x - 4, HEAD.y + 8, z, 16, 8, 56, 28)
-        ]
-      }];
-    }
-    if (features.earMode === "SIDES") {
-      return [
-        {
-          name: "ear_right",
-          parent: "head",
-          pivot: [-8, 28, z],
-          cubes: [frontQuad(HEAD.x - 8, HEAD.y, z, 8, 8, 24, 0), earBack(HEAD.x - 8, HEAD.y, z, 8, 8, 56, 28)]
-        },
-        {
-          name: "ear_left",
-          parent: "head",
-          pivot: [8, 28, z],
-          cubes: [frontQuad(HEAD.x + 8, HEAD.y, z, 8, 8, 32, 0), earBack(HEAD.x + 8, HEAD.y, z, 8, 8, 56, 36)]
-        }
-      ];
-    }
-    return [];
-  }
-  function snoutBones(features) {
-    const w = features.snoutWidth;
-    const h = features.snoutHeight;
-    const d = features.snoutDepth;
-    const off = features.snoutOffset || 0;
-    if (!(w > 0 && h > 0 && d > 0)) return [];
-    const x0 = HEAD.x + (8 - w) / 2;
-    const y0 = HEAD.y + off;
-    const y1 = y0 + h;
-    const zBack = HEAD.z;
-    const zFront = zBack - d;
-    const bones = [
-      { name: "snout", parent: "head", pivot: [0, y1, zBack], cubes: [quad(x0, y0, zFront, w, h, 0, 2)] }
-    ];
-    const top = { name: "snout_top", parent: "snout", pivot: [0, y1, zBack], rotation: [-90, 0, 0], cubes: [] };
-    const bottom = { name: "snout_bottom", parent: "snout", pivot: [0, y0, zBack], rotation: [90, 0, 0], cubes: [] };
-    const right = { name: "snout_right", parent: "snout", pivot: [x0, 0, zBack], rotation: [0, 90, 0], cubes: [] };
-    const left = { name: "snout_left", parent: "snout", pivot: [x0 + w, 0, zBack], rotation: [0, 90, 0], cubes: [] };
-    for (let k = 0; k < d; k++) {
-      top.cubes.push(quad(x0, y1 + k, zBack, w, 1, 0, k === 0 ? 1 : 0));
-      bottom.cubes.push(quad(x0, y0 - k - 1, zBack, w, 1, 0, k === 0 ? 2 + h : 3 + h));
-      right.cubes.push(quad(x0 + k, y0, zBack, 1, h, 7, k === 0 ? 0 : 4));
-      left.cubes.push(quad(x0 + w + k, y0, zBack, 1, h, 7, k === 0 ? 0 : 4));
-    }
-    bones.push(top, bottom, right, left);
-    return bones;
-  }
-  function tailBones(features) {
-    const bend0 = features.tailBend0 || 0;
-    const base = tailBaseAngle(features.tailMode, bend0);
-    if (base === void 0) return [];
-    const segments = Math.max(1, Math.min(4, features.tailSegments || 1));
-    const segHeight = 12 / segments;
-    const bends = [bend0, features.tailBend1, features.tailBend2, features.tailBend3];
-    const fan = tailFan(features.tailMode);
-    const overlap = tailOverlap(features.tailMode);
-    const z = TORSO.z + 4;
-    const top = TORSO.y + 2;
-    const bones = [];
-    for (let i = 0; i < segments; i++) {
-      const pivotY = top - i * segHeight;
-      const rotation = i === 0 ? base + bend0 : bends[i] || 0;
-      const ofs = i === 0 ? 0 : overlap;
-      const height = segHeight + ofs;
-      const bottom = pivotY - segHeight;
-      const v = 16 + i * segHeight - ofs;
-      const name = i === 0 ? "tail" : `tail_${i}`;
-      bones.push({
-        name,
-        parent: i === 0 ? "body" : i === 1 ? "tail" : `tail_${i - 1}`,
-        pivot: [0, pivotY, z],
-        rotation: [rotation, 0, 0],
-        cubes: [quad(-4, bottom, z, 8, height, 56, v)]
-      });
-      fan.forEach((angle, n) => {
-        bones.push({
-          name: `${name}_blade${n + 1}`,
-          parent: name,
-          pivot: [0, bottom, z],
-          rotation: [0, angle, 0],
-          cubes: [quad(-4, bottom, z, 8, height, 56, v)]
-        });
-      });
-    }
-    return bones;
-  }
-  function buildGeometry(features, options) {
-    const slim = !!(options && options.slim);
-    const unsupported = [];
-    if (features.enabled) {
-      if (features.earMode && !SUPPORTED_EAR_MODES.includes(features.earMode)) {
-        unsupported.push(`ear mode ${features.earMode}`);
-      }
-      if (features.tailMode && !SUPPORTED_TAIL_MODES.includes(features.tailMode)) {
-        unsupported.push(`tail mode ${features.tailMode}`);
-      }
-      if (features.claws) unsupported.push("claws");
-      if (features.horn) unsupported.push("horn");
-      if (features.wingMode && features.wingMode !== "NONE") unsupported.push("wings");
-      if (features.capeEnabled) unsupported.push("cape");
-      if (features.chestSize > 0) unsupported.push("chest");
-      if (features.emissive) unsupported.push("emissive");
-    }
-    const bones = vanillaBones(slim);
-    if (features.enabled) {
-      bones.push(...earBones(features), ...snoutBones(features), ...tailBones(features));
-    }
-    return { bones, unsupported };
-  }
-  function geometryEntry(identifier, bones) {
-    return {
-      description: {
-        identifier,
-        texture_width: 64,
-        texture_height: 64,
-        visible_bounds_width: 4,
-        visible_bounds_height: 4.5,
-        visible_bounds_offset: [0, 1.5, 0]
-      },
-      bones
-    };
-  }
-
   // src/skinpack.js
   function slugify(name, fallback) {
     const slug = String(name || "").replace(/\.png$/i, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
@@ -2881,8 +2613,16 @@ Move those layers back to the top, or flatten the texture.`,
     return { name: file.name, dataUrl, version, features };
   }
   function summarise2(result) {
+    const bits = earsParts(result);
+    if (!bits) return "no Ears data (plain skin)";
+    return bits.length ? `${result.version} \u2014 ${bits.join(", ")}` : `${result.version} \u2014 nothing enabled`;
+  }
+  function builtInGeometry(slim) {
+    return slim ? "geometry.humanoid.customSlim" : "geometry.humanoid.custom";
+  }
+  function earsParts(result) {
     const { features, version } = result;
-    if (!features || version === "none" || !features.enabled) return "no Ears data (plain skin)";
+    if (!features || version === "none" || !features.enabled) return null;
     const bits = [];
     if (features.earMode !== "NONE") bits.push(`${features.earMode.toLowerCase().replace("_", " ")} ears`);
     if (features.tailMode !== "NONE") {
@@ -2894,34 +2634,27 @@ Move those layers back to the top, or flatten the texture.`,
     if (features.claws) bits.push("claws");
     if (features.horn) bits.push("horn");
     if (features.wingMode && features.wingMode !== "NONE") bits.push("wings");
-    return bits.length ? `${version} \u2014 ${bits.join(", ")}` : `${version} \u2014 nothing enabled`;
+    return bits;
   }
   async function buildPack(skins, options) {
     const packName = options.packName || "Ears Skins";
     const slug = slugify(packName, "EarsSkins");
+    const geometry = builtInGeometry(options.slim);
     const zip = new JSZip();
-    const geometries = [];
     const skinEntries = [];
-    const lang = [`pack.name=${packName}`, `pack.description=Ears skins with baked geometry`, `skinpack.${slug}=${packName}`];
+    const lang = [`pack.name=${packName}`, `pack.description=${packName}`, `skinpack.${slug}=${packName}`];
     const notes = [];
     const used = /* @__PURE__ */ new Set();
     skins.forEach((skin, index) => {
       let id = slugify(skin.name, `Skin${index + 1}`);
       while (used.has(id)) id = `${id}_${index + 1}`;
       used.add(id);
-      const identifier = `geometry.${slug}_${id}`;
-      const { bones, unsupported } = buildGeometry(skin.features, { slim: options.slim });
-      geometries.push(geometryEntry(identifier, bones));
       const fileName = `${id}.png`;
       zip.file(fileName, skin.dataUrl.split(",")[1], { base64: true });
-      skinEntries.push({
-        localization_name: id,
-        geometry: identifier,
-        texture: fileName,
-        type: "free"
-      });
+      skinEntries.push({ localization_name: id, geometry, texture: fileName, type: "free" });
       lang.push(`skin.${slug}.${id}=${skin.name.replace(/\.png$/i, "")}`);
-      if (unsupported.length) notes.push(`${skin.name}: ${unsupported.join(", ")} not represented`);
+      const parts = earsParts(skin);
+      if (parts && parts.length) notes.push(`${skin.name}: ${parts.join(", ")}`);
     });
     zip.file("manifest.json", JSON.stringify({
       format_version: 2,
@@ -2936,10 +2669,6 @@ Move those layers back to the top, or flatten the texture.`,
       skins: skinEntries,
       serialize_name: slug,
       localization_name: slug
-    }, null, 2));
-    zip.file("geometry.json", JSON.stringify({
-      format_version: "1.12.0",
-      "minecraft:geometry": geometries
     }, null, 2));
     zip.file("texts/en_US.lang", lang.join("\n") + "\n");
     const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
@@ -3499,7 +3228,7 @@ ${rejected.map((r) => `\u2022 ${r.name} \u2014 ${r.error}`).join("\n")}` : "";
               text: `${usable.length} skin${usable.length === 1 ? "" : "s"}:
 ${summary}${skipped}
 
-Each skin gets geometry built from its own magic pixels. Arm style applies to the whole pack.`
+Bedrock skin packs can only use the built-in wide or slim player model, so Ears parts (ears, tail, snout and so on) won't show on Bedrock. Arm style applies to the whole pack.`
             }
           },
           onConfirm(form) {
@@ -3526,7 +3255,7 @@ Each skin gets geometry built from its own magic pixels. Arm style applies to th
           title: "Skin pack exported",
           message: `${count} skin${count === 1 ? "" : "s"} packaged.
 
-Bedrock geometry can't express everything Ears does, so these were left out:
+Bedrock skin packs only use the built-in player models, so these Ears parts won't show on Bedrock:
 
 ` + notes.map((n) => `\u2022 ${n}`).join("\n")
         });
@@ -4063,7 +3792,7 @@ Bedrock geometry can't express everything Ears does, so these were left out:
       MenuBar.addAction(state2.exportAction, "file.export");
       state2.packAction = new Action("export_ears_skin_pack", {
         name: "Export Ears Skin Pack\u2026",
-        description: "Package one or more Ears skins as a Bedrock .mcpack, with geometry built from each skin's magic pixels",
+        description: "Package one or more skins as a Bedrock .mcpack (Ears parts don't show on Bedrock)",
         icon: "folder_zip",
         category: "file",
         click: () => exportSkinPack()

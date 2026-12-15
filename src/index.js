@@ -523,9 +523,8 @@ function currentSkinAsFile() {
 /**
  * Export a Bedrock skin pack from any number of Ears skins.
  *
- * Each skin's magic pixels are read here and turned into geometry, which is the
- * only way Ears features can reach Bedrock -- a Bedrock addon can't sample a
- * texture, so it could never work this out for itself at runtime.
+ * Bedrock skin packs can only use the built-in wide or slim player model, so
+ * the skins travel as textures and any Ears parts are reported as not shown.
  */
 function exportSkinPack() {
 	Blockbench.import(
@@ -575,7 +574,8 @@ function exportSkinPack() {
 						type: 'info',
 						text:
 							`${usable.length} skin${usable.length === 1 ? '' : 's'}:\n${summary}${skipped}\n\n` +
-							'Each skin gets geometry built from its own magic pixels. Arm style applies to ' +
+							'Bedrock skin packs can only use the built-in wide or slim player model, so Ears ' +
+							'parts (ears, tail, snout and so on) won\'t show on Bedrock. Arm style applies to ' +
 							'the whole pack.',
 					},
 				},
@@ -604,7 +604,8 @@ async function deliverPack(skins, options) {
 				title: 'Skin pack exported',
 				message:
 					`${count} skin${count === 1 ? '' : 's'} packaged.\n\n` +
-					'Bedrock geometry can\'t express everything Ears does, so these were left out:\n\n' +
+					'Bedrock skin packs only use the built-in player models, so these Ears parts ' +
+					'won\'t show on Bedrock:\n\n' +
 					notes.map((n) => `• ${n}`).join('\n'),
 			});
 		} else {
@@ -1180,7 +1181,7 @@ Plugin.register(PLUGIN_ID, {
 
 		state.packAction = new Action('export_ears_skin_pack', {
 			name: 'Export Ears Skin Pack…',
-			description: 'Package one or more Ears skins as a Bedrock .mcpack, with geometry built from each skin\'s magic pixels',
+			description: 'Package one or more skins as a Bedrock .mcpack (Ears parts don\'t show on Bedrock)',
 			icon: 'folder_zip',
 			category: 'file',
 			click: () => exportSkinPack(),
