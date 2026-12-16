@@ -2741,9 +2741,26 @@ Move those layers back to the top, or flatten the texture.`,
         if (changed) patched2.push(changed);
       }
     }
+    guardRebuild(formatId);
   }
   function unpatchPoseProperties(formatId) {
     narrowFormats(patched2, formatId);
+    unguardRebuild();
+  }
+  var originalRebuild = null;
+  function guardRebuild(formatId) {
+    const codec = typeof Codecs !== "undefined" && Codecs.skin_model;
+    if (!codec || typeof codec.rebuild !== "function" || originalRebuild) return;
+    originalRebuild = codec.rebuild;
+    codec.rebuild = function(...args) {
+      if (typeof Format !== "undefined" && Format && Format.id === formatId) return;
+      return originalRebuild.apply(this, args);
+    };
+  }
+  function unguardRebuild() {
+    const codec = typeof Codecs !== "undefined" && Codecs.skin_model;
+    if (codec && originalRebuild) codec.rebuild = originalRebuild;
+    originalRebuild = null;
   }
   function originalOrigins(modelJson) {
     const model2 = typeof modelJson === "string" ? JSON.parse(modelJson) : modelJson;

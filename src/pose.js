@@ -64,10 +64,40 @@ export function patchPoseProperties(formatId) {
 			if (changed) patched.push(changed);
 		}
 	}
+	guardRebuild(formatId);
 }
 
 export function unpatchPoseProperties(formatId) {
 	narrowFormats(patched, formatId);
+	unguardRebuild();
+}
+
+// --- keeping the saved model on reopen --------------------------------------
+//
+// Widening `skin_model` means it is now saved with the project. When Blockbench
+// opens or merges a .bbmodel that has `skin_model`, it calls
+// `Codecs.skin_model.rebuild()` to recreate the player model from its own
+// preset, because the skin format never saves its cubes. This format does save
+// them, so the rebuild added a second, preset-shaped player on top of the saved
+// one, wide arms included. Those two load paths are the only callers of
+// `rebuild`, so it is skipped whenever this format is active.
+
+let originalRebuild = null;
+
+export function guardRebuild(formatId) {
+	const codec = typeof Codecs !== 'undefined' && Codecs.skin_model;
+	if (!codec || typeof codec.rebuild !== 'function' || originalRebuild) return;
+	originalRebuild = codec.rebuild;
+	codec.rebuild = function (...args) {
+		if (typeof Format !== 'undefined' && Format && Format.id === formatId) return;
+		return originalRebuild.apply(this, args);
+	};
+}
+
+export function unguardRebuild() {
+	const codec = typeof Codecs !== 'undefined' && Codecs.skin_model;
+	if (codec && originalRebuild) codec.rebuild = originalRebuild;
+	originalRebuild = null;
 }
 
 /**
