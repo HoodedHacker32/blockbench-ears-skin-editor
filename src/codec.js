@@ -280,4 +280,22 @@ export function clearFeatures(imageData) {
 	return imageData;
 }
 
+/**
+ * The settings as a short text code for the Ears for Bedrock addon, which can't
+ * read skins itself: "EARS1-" and the v1 payload in base64url, without its
+ * trailing zero bytes (the addon reads missing bytes as zero).
+ */
+export function bedrockCode(f) {
+	const bytes = Array.from(encodeFeatures(f));
+	while (bytes.length && bytes[bytes.length - 1] === 0) bytes.pop();
+	const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+	let out = '';
+	for (let i = 0; i < bytes.length; i += 3) {
+		const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+		const chars = Math.ceil(((Math.min(3, bytes.length - i)) * 8) / 6);
+		for (let c = 0; c < chars; c++) out += B64[(n >> (18 - c * 6)) & 63];
+	}
+	return `EARS1-${out}`;
+}
+
 export const Enums = { EAR_MODES, EAR_ANCHORS, TAIL_MODES, WING_MODES };

@@ -978,6 +978,18 @@ a.addEventListener=a.$addEventListener$exported$0;a.removeEventListener=a.$remov
     }
     return imageData;
   }
+  function bedrockCode(f) {
+    const bytes = Array.from(encodeFeatures(f));
+    while (bytes.length && bytes[bytes.length - 1] === 0) bytes.pop();
+    const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = bytes[i] << 16 | (bytes[i + 1] || 0) << 8 | (bytes[i + 2] || 0);
+      const chars = Math.ceil(Math.min(3, bytes.length - i) * 8 / 6);
+      for (let c = 0; c < chars; c++) out += B64[n >> 18 - c * 6 & 63];
+    }
+    return `EARS1-${out}`;
+  }
   var Enums = { EAR_MODES, EAR_ANCHORS, TAIL_MODES, WING_MODES };
 
   // src/codec-v0.js
@@ -3498,7 +3510,12 @@ Bedrock skin packs only use the built-in player models, so these Ears parts won'
             vm.writeFormat = fmt;
             commit("Change Ears data format");
           },
-          bendLabel: (i) => `Segment ${i + 1}`
+          bendLabel: (i) => `Segment ${i + 1}`,
+          bedrockCode: () => bedrockCode(vm.features),
+          copyBedrockCode() {
+            Clipbench.setText(bedrockCode(vm.features));
+            Blockbench.showQuickMessage("Code copied", 1500);
+          }
         },
         template: `
 				<div class="ears_panel">
@@ -3676,6 +3693,18 @@ Bedrock skin packs only use the built-in player models, so these Ears parts won'
 									<code>{{ r.x }}, {{ r.y }}</code> &mdash; {{ r.w }}&times;{{ r.h }}
 								</li>
 							</ul>
+						</template>
+
+						<template v-if="vm.features.enabled">
+							<h4>Bedrock</h4>
+							<div class="ears_hint">
+								Bedrock can't read these settings from the skin. With the Ears for Bedrock
+								addon on a world, type <code>/ears</code> in game and paste this code.
+							</div>
+							<div class="ears_row ears_buttons">
+								<code class="ears_code">{{ bedrockCode() }}</code>
+								<button @click="copyBedrockCode()">Copy</button>
+							</div>
 						</template>
 
 						<template v-if="vm.features.enabled">

@@ -1,108 +1,74 @@
-# Ears for Bedrock (approximation)
+# Ears for Bedrock
 
-A Bedrock addon that renders Ears-style ears, tail and snout on players, drawn from the
-same unused regions of the 64×64 skin that the [Ears](https://ears.y2k.diy) Java mod uses.
+A Bedrock addon that draws Ears features (ears, tail, snout, horn and claws) on players, textured from
+each player's own skin, in the same skin regions the [Ears](https://ears.y2k.diy) Java mod reads.
 
-**This is not a port of Ears, and it can't be one.** Read the next section before using it.
+## How it works
 
-> **You probably want the skin pack export instead.** The Blockbench plugin can package Ears skins as
-> a Bedrock `.mcpack` with the geometry baked in per skin, which needs no world addon, travels with
-> the player, and keeps each skin's own configuration. See `File > Export > Export Ears Skin Pack`.
-> This addon is only useful when you want one fixed look applied to everyone in a world.
+Ears reads two things from a skin: the artwork in unused regions of the 64×64 texture, and the
+settings, stored as colours in a few "magic pixels". A Bedrock addon can use the first but not the
+second. Nothing in a resource pack or script can read a texture's pixels.
 
-## What Bedrock can and can't do
+So the two halves come from different places:
 
-Ears works by reading the player's skin PNG at runtime — "magic pixels" for the configuration,
-and the alpha channel for embedded wing/cape PNGs. **No part of a Bedrock addon can read pixels.**
+- **Shapes** come from the player. In game, `/ears` opens a settings menu. Players can set things by
+  hand, or paste the short code the Ears Skin Editor shows for their skin (`EARS1-…`), which fills in
+  everything at once. The settings are stored on the player as entity properties, which the game syncs
+  to everyone, so each player sees everyone else's shapes.
+- **Artwork** comes from each player's own skin. The added geometry samples the player's skin texture,
+  and transparent pixels aren't drawn, so a player who hasn't painted the Ears regions shows nothing.
 
-- Resource packs are declarative JSON. Molang can query entity state (`query.property`,
-  `query.variant`, …) but has no texture-sampling function.
-- The Script API (`@minecraft/server`) is gameplay only; it cannot touch textures or rendering.
-- There is no moddable shader stage.
+The geometry isn't hand-written. `build.mjs` runs Ears' own renderer (ears-common, the same code the
+Blockbench plugin uses) and converts its output to Bedrock geometry. Before writing anything it checks
+the result against ears-common: every snout size and offset, and every tail shape with positive,
+negative, mixed and zero bends.
 
-So the magic pixels are unreadable, and Alfalfa — a whole PNG hidden in the alpha channel — is
-completely out of reach.
-
-What *does* carry over is the artwork. Ears reads its shapes from unused regions of the standard
-skin atlas, and a resource pack can add geometry whose UVs point at those same regions, textured
-with the player's own skin. So:
-
-| | Java (Ears) | Here |
-| --- | --- | --- |
-| Artwork | your skin | your skin — same regions |
-| Which features are on | read from magic pixels | chosen in-game, or fixed in the pack |
-| Wings / capes | PNG in the alpha channel | not possible |
-| Per-feature detail (bend angles, snout size) | encoded per skin | fixed |
-
-If a player hasn't painted those regions, the geometry samples transparent pixels and simply
-doesn't show — so the pack is harmless for players who aren't using it.
-
-**Persona skins can't participate at all.** Character Creator skins have no editable 64×64 atlas.
-
-## Supported features
-
-| Feature | Values |
+| Feature | Supported |
 | --- | --- |
-| Ears | none, above, sides |
-| Tail | none, down, back, up (single segment, with a gentle sway) |
-| Snout | off, on (4×2×2 at offset 1) |
+| Ears | all 9 shapes, all 3 positions |
+| Tail | 7 shapes, 1–4 segments, bend per segment, gentle sway |
+| Snout | every width, height, length and offset |
+| Horn, claws | yes; claws follow slim or wide arms |
+| Chest | no: its shape changes continuously with size |
+| Wings, cape | no: Ears keeps those images in the skin's alpha channel, which Bedrock can't read |
+| Emissive | no: needs a second texture |
 
-Ears' other modes (tall, cross, floppy, around, behind), multi-segment tail bends, claws, horn,
-chest and emissive aren't implemented yet. The geometry file is laid out so they slot in as extra
-bones plus a line each in the animation.
+Persona (Character Creator) skins have no 64×64 texture, so they can't take part.
 
-## Building the packs
-
-Two files have to come from **your** game version rather than from this repo: Minecraft's own
-`player.entity.json` and `player.json`. They're long, version-specific, and carry every animation
-and gameplay component the player has — shipping a guessed copy would break far more than it
-fixed. Grab them from [Mojang/bedrock-samples](https://github.com/Mojang/bedrock-samples) and patch
-them:
+## Building
 
 ```bash
-# Resource pack: swap in the Ears geometry + feature animation.
-# Fixed for everyone (ears=above, tail=down, snout=off):
-node patch_player_entity.mjs path/to/bedrock-samples/resource_pack/entity/player.entity.json ears=1,tail=1,snout=0
-
-# ...or driven per player by the behaviour pack:
-node patch_player_entity.mjs path/to/bedrock-samples/resource_pack/entity/player.entity.json properties
-
-# Behaviour pack (only needed for the per-player version):
-node patch_player_behaviour.mjs path/to/bedrock-samples/behavior_pack/entities/player.json
+node bedrock/build.mjs
 ```
 
-Then copy `ears_rp` into `development_resource_packs` and `ears_bp` into
-`development_behavior_packs`, and enable both on the world. The behaviour pack needs the
-**Beta APIs** experiment for the script module.
+Two files come from your installed game rather than from this repo: Minecraft's own
+`player.entity.json` and `player.json`. They're long, version-specific and drive everything the player
+does, so the build reads them from your game (including the `.brarchive` containers newer versions
+ship) and adds to them. If the game isn't found, pass its `data` folder as an argument.
 
-In game: `/scriptevent ears:config` opens the settings form.
+Output goes to `bedrock/dist`:
 
-Values: ears `0` none / `1` above / `2` sides · tail `0` none / `1` down / `2` back / `3` up ·
-snout `0` off / `1` on.
+- `Ears for Bedrock.mcaddon`: open it to import both packs into Minecraft.
+- `ears_rp/` and `ears_bp/`: the same packs unpacked, for `development_resource_packs` and
+  `development_behavior_packs`.
 
-## How the geometry was derived
+Enable both packs on a world. No experiments are needed. Like any behaviour pack, the settings pack
+turns off achievements for that world.
 
-Ears' `anchorTo(part)` puts the origin at a body part cuboid's `(minX, maxY, minZ)` in Minecraft
-ModelPart space, where **+Y points down**. Bedrock geometry uses the same X/Z convention with +Y up,
-so the mapping onto a bone is: origin `(cube.minX, cube.bottomY, cube.minZ)`, and Ears' +Y becomes −Y.
+## Pieces
 
-Checked against the real renderer and verified by loading the geometry in Blockbench:
+- `lib/earsnode.mjs` runs ears-common in Node.
+- `lib/geometry.mjs` handles the coordinate mapping and turns quads into Bedrock poly meshes.
+- `lib/features.mjs` builds every feature variant, with the checks.
+- `lib/files.mjs` reads `.brarchive` files and writes PNG and ZIP files.
+- `pack/scripts/` holds the in-game script: the menu, settings storage and code parser.
+- `build.mjs` assembles the packs.
 
-| Bone | Bedrock box | Why that's right |
-| --- | --- | --- |
-| `ears_above` | x −8..8, y 32..40, z 0 | head ends at y 32; the quad is 16 wide and centred |
-| `snout` | x −2..2, y 25..27, z −6..−4 | head front is z −4, so it protrudes forward |
-| `tail` | y 3.6..14, z 2..8 | hangs from the torso bottom, swinging **backward** |
+The coordinate mapping, the face winding and the rotation signs are documented at the top of
+`lib/geometry.mjs`.
 
-That last one caught a real error: the tail's rotation sign was inverted and it swung forward
-through the body. Bedrock's positive X bone rotation matches Ears' positive tail angle.
+## Tradeoffs
 
-## Known limitations
-
-- **The back faces are approximate.** Ears textures the back of each quad from a separate,
-  90°-rotated region. Bedrock's per-face UV can mirror but not rotate, so both faces use the front
-  region.
-- **The snout's sides and top** are single stretched faces; Ears tiles 1px strips along the depth.
-- **Not yet tested in game.** The geometry and placement are verified in Blockbench against the
-  Java implementation, but nothing here has been loaded into Bedrock. Treat the manifest
-  `min_engine_version` and the `@minecraft/server` dependency versions as starting points.
+- A resource pack that changes the player's client entity conflicts with other packs that change it
+  too. Only one of them can win.
+- The added parts only show in third person. Nothing is added to the first-person arm.

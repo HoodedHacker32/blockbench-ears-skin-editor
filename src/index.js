@@ -851,6 +851,11 @@ function buildPanel() {
 					commit('Change Ears data format');
 				},
 				bendLabel: (i) => `Segment ${i + 1}`,
+				bedrockCode: () => Codec.bedrockCode(vm.features),
+				copyBedrockCode() {
+					Clipbench.setText(Codec.bedrockCode(vm.features));
+					Blockbench.showQuickMessage('Code copied', 1500);
+				},
 			},
 			template: `
 				<div class="ears_panel">
@@ -1028,6 +1033,18 @@ function buildPanel() {
 									<code>{{ r.x }}, {{ r.y }}</code> &mdash; {{ r.w }}&times;{{ r.h }}
 								</li>
 							</ul>
+						</template>
+
+						<template v-if="vm.features.enabled">
+							<h4>Bedrock</h4>
+							<div class="ears_hint">
+								Bedrock can't read these settings from the skin. With the Ears for Bedrock
+								addon on a world, type <code>/ears</code> in game and paste this code.
+							</div>
+							<div class="ears_row ears_buttons">
+								<code class="ears_code">{{ bedrockCode() }}</code>
+								<button @click="copyBedrockCode()">Copy</button>
+							</div>
 						</template>
 
 						<template v-if="vm.features.enabled">
